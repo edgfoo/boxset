@@ -4,7 +4,7 @@ Prepare videos for the web.
 
 Create multiple widths and transcodings, capture poster images, generate subtitles, and more – all with a single command.
 
-![Boxset CLI demo](https://github.com/user-attachments/assets/6a036ccf-84a8-4467-a357-415841319b2d)
+![Boxset CLI demo](https://github.com/user-attachments/assets/da4b8699-ef83-45b7-9132-e5910887fb63)
 
 > 🚧 **Work in progress**
 >
