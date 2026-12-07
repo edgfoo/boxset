@@ -316,6 +316,49 @@ pub fn probe_output(path: &Path) -> Option<OutputProbe> {
     })
 }
 
+/// How long after `start_secs` the first video frame lands, or 0 when it is
+/// close enough not to show.
+///
+/// Seeking drops the frame that was on screen at `start_secs`. In a source with
+/// gaps between frames, such as a screen recording, the next frame can be
+/// well after the start, and the output would begin with an empty stretch.
+pub fn first_frame_lead(path: &Path, start_secs: f64) -> f64 {
+    const VISIBLE_SECS: f64 = 0.05;
+    const WINDOW_SECS: f64 = 10.0;
+
+    if start_secs <= 0.0 {
+        return 0.0;
+    }
+    let Some(ffprobe) = resolve_tool_path(Tool::Ffprobe) else {
+        return 0.0;
+    };
+
+    let output = Command::new(ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0"])
+        .args(["-read_intervals", &format!("{start_secs}%+{WINDOW_SECS}")])
+        .args(["-show_entries", "frame=pts_time", "-of", "csv=p=0"])
+        .arg(path)
+        .stdin(Stdio::null())
+        .output();
+    let Ok(output) = output else {
+        return 0.0;
+    };
+
+    // ffprobe starts at the keyframe before `start_secs`, so earlier frames are listed too.
+    let first = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.trim().trim_end_matches(',').parse::<f64>().ok())
+        .filter(|pts| *pts >= start_secs)
+        .fold(f64::INFINITY, f64::min);
+
+    let lead = first - start_secs;
+    if lead.is_finite() && lead > VISIBLE_SECS {
+        lead
+    } else {
+        0.0
+    }
+}
+
 /// ffprobe reports frame rate as a "num/den" string.
 fn parse_frame_rate(raw: &str) -> Option<(u32, u32)> {
     let (num, den) = raw.split_once('/')?;

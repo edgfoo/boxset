@@ -79,7 +79,13 @@ pub fn cropped_size(crop: Option<Crop>, probe: &Probe) -> (u32, u32) {
 
 /// Crop, then scale, then fps. Trim is not here: it's applied with `-ss`/`-to`
 /// on the input, which is faster than filtering every frame.
-fn video_filters(width: u32, crop: Option<Crop>, fps: Option<Fps>, probe: &Probe) -> String {
+fn video_filters(
+    width: u32,
+    crop: Option<Crop>,
+    fps: Option<Fps>,
+    lead_in: f64,
+    probe: &Probe,
+) -> String {
     let mut filters = Vec::new();
 
     if let Some(crop) = crop {
@@ -88,6 +94,11 @@ fn video_filters(width: u32, crop: Option<Crop>, fps: Option<Fps>, probe: &Probe
 
     // -2 keeps the aspect ratio and rounds to an even height.
     filters.push(format!("scale={width}:-2"));
+
+    // Holds the first frame to fill a gap left by the seek.
+    if lead_in > 0.0 {
+        filters.push(format!("tpad=start_mode=clone:start_duration={lead_in:.3}"));
+    }
 
     if let Some(fps) = fps {
         filters.push(format!("fps={fps}"));
@@ -253,11 +264,12 @@ pub fn rendition_args(
     fps: Option<Fps>,
     audio: Option<&AudioSettings>,
     measured: Option<&LoudnessMeasurement>,
+    lead_in: f64,
     probe: &Probe,
 ) -> RenditionArgs {
     let crf = options.crf.expect("resolved: quality expansion sets crf");
     let extra_args = &options.extra_args;
-    let filters = video_filters(width, crop, fps, probe);
+    let filters = video_filters(width, crop, fps, lead_in, probe);
     let keyint = keyframe_interval(fps, trim, probe);
     let src = src.to_string_lossy().to_string();
     let tmp_str = tmp.to_string_lossy().to_string();
@@ -377,7 +389,7 @@ pub fn poster_args(
     // Seeking before -i is the fast path. `at` is a timestamp into the source.
     args.extend(["-ss".to_string(), format!("{}", at.0)]);
     args.extend(["-i".to_string(), src.to_string_lossy().to_string()]);
-    args.extend(["-vf".to_string(), video_filters(width, crop, None, probe)]);
+    args.extend(["-vf".to_string(), video_filters(width, crop, None, 0.0, probe)]);
     args.extend(["-frames:v".to_string(), "1".to_string()]);
     args.extend(["-c:v".to_string(), POSTER_ENCODER.to_string()]);
     args.extend(["-q:v".to_string(), "3".to_string()]);
@@ -546,5 +558,16 @@ mod tests {
             keyframe_interval(fps, None, &probe((50, 1), 30.0)),
             Some(100)
         );
+    }
+
+    #[test]
+    fn a_gap_after_the_seek_is_filled_with_the_first_frame() {
+        let source = probe((25, 1), 60.0);
+
+        let padded = video_filters(640, None, None, 0.4, &source);
+        assert_eq!(padded, "scale=640:-2,tpad=start_mode=clone:start_duration=0.400");
+
+        let plain = video_filters(640, None, None, 0.0, &source);
+        assert_eq!(plain, "scale=640:-2");
     }
 }

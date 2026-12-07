@@ -452,6 +452,10 @@ fn run_ffmpeg_task(
             audio,
             ..
         } => {
+            let lead_in = match trim {
+                Some(t) => crate::sources::first_frame_lead(src, t.start_secs),
+                None => 0.0,
+            };
             let built = command::rendition_args(
                 src,
                 tmp.path(),
@@ -463,6 +467,7 @@ fn run_ffmpeg_task(
                 *fps,
                 audio.as_ref(),
                 measured,
+                lead_in,
                 &task.probe,
             );
             (
