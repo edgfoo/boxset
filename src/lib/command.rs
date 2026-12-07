@@ -389,7 +389,10 @@ pub fn poster_args(
     // Seeking before -i is the fast path. `at` is a timestamp into the source.
     args.extend(["-ss".to_string(), format!("{}", at.0)]);
     args.extend(["-i".to_string(), src.to_string_lossy().to_string()]);
-    args.extend(["-vf".to_string(), video_filters(width, crop, None, 0.0, probe)]);
+    args.extend([
+        "-vf".to_string(),
+        video_filters(width, crop, None, 0.0, probe),
+    ]);
     args.extend(["-frames:v".to_string(), "1".to_string()]);
     args.extend(["-c:v".to_string(), POSTER_ENCODER.to_string()]);
     args.extend(["-q:v".to_string(), "3".to_string()]);
@@ -565,7 +568,10 @@ mod tests {
         let source = probe((25, 1), 60.0);
 
         let padded = video_filters(640, None, None, 0.4, &source);
-        assert_eq!(padded, "scale=640:-2,tpad=start_mode=clone:start_duration=0.400");
+        assert_eq!(
+            padded,
+            "scale=640:-2,tpad=start_mode=clone:start_duration=0.400"
+        );
 
         let plain = video_filters(640, None, None, 0.0, &source);
         assert_eq!(plain, "scale=640:-2");
